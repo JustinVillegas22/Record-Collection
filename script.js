@@ -94,11 +94,13 @@ function displayArtists(filter = "") {
 }
 
 async function toggleTracklist(album, tracklist) {
-  if (tracklist.style.display !== "none") {
-    tracklist.style.display = "none";
+  if (!tracklist.hidden) {
+    tracklist.hidden = true;
     return;
   }
 
+  tracklist.innerHTML = "<li>Loading…</li>";
+  tracklist.hidden = false;
   try {
     // Discogs requires the token here too, not just for the collection
     const res = await fetch(`https://api.discogs.com/releases/${album.id}?token=${token}`);
@@ -119,9 +121,41 @@ async function toggleTracklist(album, tracklist) {
     tracklist.innerHTML = "<li>Couldn't load the track list. Try again in a minute.</li>";
   }
 
-  tracklist.style.display = "block";
+  if (tracklist.hidden) return;
   const y = tracklist.getBoundingClientRect().top + window.scrollY - window.innerHeight / 2;
   window.scrollTo({ top: y, behavior: "smooth" });
+}
+
+// Album card: cover art, title and a "Track list" cue. Tapping anywhere on it toggles the tracks.
+function createAlbumCard(album, name) {
+  const card = document.createElement("div");
+  card.className = "album";
+
+  const img = document.createElement("img");
+  img.src = album.cover_image;
+  img.alt = "";
+
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "album-toggle";
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.innerHTML = `
+    <span class="album-name"></span>
+    <span class="track-cue">Track list
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg>
+    </span>`;
+  toggle.querySelector(".album-name").textContent = name;
+
+  const tracklist = document.createElement("ul");
+  tracklist.hidden = true;
+
+  card.append(img, toggle, tracklist);
+  card.addEventListener("click", () => {
+    toggleTracklist(album, tracklist);
+    toggle.setAttribute("aria-expanded", String(!tracklist.hidden));
+  });
+  tracklist.addEventListener("click", e => e.stopPropagation());
+  return card;
 }
 
 function showAlbums(artistName, albums) {
@@ -130,27 +164,7 @@ function showAlbums(artistName, albums) {
   banner.innerHTML = `<strong>${artistName}</strong>`;
   albumList.appendChild(banner);
 
-  albums.forEach(album => {
-    const albumDiv = document.createElement("div");
-    albumDiv.className = "album";
-    const img = document.createElement("img");
-    img.src = album.cover_image;
-    const title = document.createElement("p");
-    title.innerHTML = `<strong>${album.title}</strong>`;
-    title.style.textAlign = "left";
-    albumDiv.appendChild(img);
-    albumDiv.appendChild(title);
-
-    const tracklist = document.createElement("ul");
-    tracklist.style.display = "none";
-    tracklist.style.textAlign = "left";
-    tracklist.style.margin = "0.5rem 0 1rem 0";
-    albumDiv.appendChild(tracklist);
-
-    albumDiv.addEventListener("click", () => toggleTracklist(album, tracklist));
-
-    albumList.appendChild(albumDiv);
-  });
+  albums.forEach(album => albumList.appendChild(createAlbumCard(album, album.title)));
 }
 
 function displayRandomAlbums() {
@@ -159,29 +173,8 @@ function displayRandomAlbums() {
   randomContainer.innerHTML = "";
 
   selected.forEach(album => {
-    const albumDiv = document.createElement("div");
-    albumDiv.className = "album";
-
-    const img = document.createElement("img");
-    img.src = album.cover_image;
-
-    const title = document.createElement("p");
     const artist = album.artists?.[0]?.name || "Unknown";
-    title.innerHTML = `<strong>${cleanArtistName(artist)} – ${album.title}</strong>`;
-    title.style.textAlign = "left";
-
-    const tracklist = document.createElement("ul");
-    tracklist.style.display = "none";
-    tracklist.style.textAlign = "left";
-    tracklist.style.margin = "0.5rem 0 1rem 0";
-
-    albumDiv.appendChild(img);
-    albumDiv.appendChild(title);
-    albumDiv.appendChild(tracklist);
-
-    albumDiv.addEventListener("click", () => toggleTracklist(album, tracklist));
-
-    randomContainer.appendChild(albumDiv);
+    randomContainer.appendChild(createAlbumCard(album, `${cleanArtistName(artist)} – ${album.title}`));
   });
 }
 

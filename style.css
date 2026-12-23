@@ -394,3 +394,72 @@ h1, h2 {
 #album-list h2 {
   padding-top: 1rem;
 }
+
+
+/* Track list cue under the cover art */
+.album {
+  cursor: pointer;
+}
+
+.album-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.75rem 0.25rem 0.25rem;
+  background: none;
+  border: 0;
+  color: #fff;
+  font-size: 1rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.album-name {
+  font-weight: 700;
+}
+
+.track-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: none;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid #555;
+  border-radius: 999px;
+  color: #ccc;
+  font-size: 0.8rem;
+  transition: color 0.2s, border-color 0.2s;
+}
+
+.track-cue svg {
+  width: 0.75rem;
+  height: 0.75rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.2s;
+}
+
+.album:hover .track-cue,
+.album-toggle[aria-expanded="true"] .track-cue {
+  color: #fff;
+  border-color: #aaa;
+}
+
+.album-toggle[aria-expanded="true"] .track-cue svg {
+  transform: rotate(180deg);
+}
+
+.album-toggle:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+.album ul {
+  cursor: default;
+}
