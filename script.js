@@ -1,6 +1,3 @@
-const username = "JustinVillegas";
-const token = "GFmoriXlCJoKjcQLGptEpXxZNEVcjhUZSKXVuyBJ";
-
 const artistList = document.getElementById("artist-list");
 const albumList = document.getElementById("album-list");
 const randomContainer = document.getElementById("random-albums");
@@ -8,25 +5,17 @@ const randomContainer = document.getElementById("random-albums");
 let releases = [];
 let artistMap = {};
 
+// data/collection.json is refreshed daily by .github/workflows/update-collection.yml
 async function fetchCollection() {
-  let page = 1;
-  let hasMore = true;
-  let allReleases = [];
-
-  while (hasMore) {
-    const res = await fetch(
-      `https://api.discogs.com/users/${username}/collection/folders/0/releases?token=${token}&per_page=100&page=${page}`
-    );
-    const data = await res.json();
-    allReleases = allReleases.concat(data.releases);
-    hasMore = data.pagination && page < data.pagination.pages;
-    page++;
+  try {
+    const res = await fetch("data/collection.json", { cache: "no-cache" });
+    if (!res.ok) throw new Error(`Collection file returned ${res.status}`);
+    releases = (await res.json()).releases;
+  } catch (err) {
+    console.error("Collection failed to load:", err);
+    randomContainer.textContent = "Couldn't load the collection. Try again in a minute.";
+    return;
   }
-
-  releases = allReleases.map(r => ({
-    ...r.basic_information,
-    id: r.id
-  }));
 
   buildArtistMap();
   displayArtists();
@@ -93,35 +82,57 @@ function displayArtists(filter = "") {
   });
 }
 
-async function toggleTracklist(album, tracklist) {
-  if (tracklist.style.display !== "none") {
-    tracklist.style.display = "none";
+function toggleTracklist(album, tracklist) {
+  if (!tracklist.hidden) {
+    tracklist.hidden = true;
     return;
   }
 
-  try {
-    // Discogs requires the token here too, not just for the collection
-    const res = await fetch(`https://api.discogs.com/releases/${album.id}?token=${token}`);
-    if (!res.ok) throw new Error(`Discogs returned ${res.status}`);
-    const data = await res.json();
-    const tracks = data.tracklist || [];
+  const tracks = album.tracklist || [];
+  tracklist.innerHTML = "";
+  tracks.forEach(track => {
+    const li = document.createElement("li");
+    const position = track.position ? `${track.position} — ` : "";
+    li.textContent = `${position}${track.title}${track.duration ? " (" + track.duration + ")" : ""}`;
+    tracklist.appendChild(li);
+  });
+  if (tracks.length === 0) tracklist.innerHTML = "<li>No track list available for this release.</li>";
 
-    tracklist.innerHTML = "";
-    tracks.forEach(track => {
-      const li = document.createElement("li");
-      const position = track.position ? `${track.position} — ` : "";
-      li.textContent = `${position}${track.title}${track.duration ? " (" + track.duration + ")" : ""}`;
-      tracklist.appendChild(li);
-    });
-    if (tracks.length === 0) tracklist.innerHTML = "<li>No track list on Discogs for this release.</li>";
-  } catch (err) {
-    console.error("Track list lookup failed:", err);
-    tracklist.innerHTML = "<li>Couldn't load the track list. Try again in a minute.</li>";
-  }
-
-  tracklist.style.display = "block";
+  tracklist.hidden = false;
   const y = tracklist.getBoundingClientRect().top + window.scrollY - window.innerHeight / 2;
   window.scrollTo({ top: y, behavior: "smooth" });
+}
+
+// Album card: cover art, title and a "Track list" cue. Tapping anywhere on it toggles the tracks.
+function createAlbumCard(album, name) {
+  const card = document.createElement("div");
+  card.className = "album";
+
+  const img = document.createElement("img");
+  img.src = album.cover_image;
+  img.alt = "";
+
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "album-toggle";
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.innerHTML = `
+    <span class="album-name"></span>
+    <span class="track-cue">Track list
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg>
+    </span>`;
+  toggle.querySelector(".album-name").textContent = name;
+
+  const tracklist = document.createElement("ul");
+  tracklist.hidden = true;
+
+  card.append(img, toggle, tracklist);
+  card.addEventListener("click", () => {
+    toggleTracklist(album, tracklist);
+    toggle.setAttribute("aria-expanded", String(!tracklist.hidden));
+  });
+  tracklist.addEventListener("click", e => e.stopPropagation());
+  return card;
 }
 
 function showAlbums(artistName, albums) {
@@ -130,27 +141,7 @@ function showAlbums(artistName, albums) {
   banner.innerHTML = `<strong>${artistName}</strong>`;
   albumList.appendChild(banner);
 
-  albums.forEach(album => {
-    const albumDiv = document.createElement("div");
-    albumDiv.className = "album";
-    const img = document.createElement("img");
-    img.src = album.cover_image;
-    const title = document.createElement("p");
-    title.innerHTML = `<strong>${album.title}</strong>`;
-    title.style.textAlign = "left";
-    albumDiv.appendChild(img);
-    albumDiv.appendChild(title);
-
-    const tracklist = document.createElement("ul");
-    tracklist.style.display = "none";
-    tracklist.style.textAlign = "left";
-    tracklist.style.margin = "0.5rem 0 1rem 0";
-    albumDiv.appendChild(tracklist);
-
-    albumDiv.addEventListener("click", () => toggleTracklist(album, tracklist));
-
-    albumList.appendChild(albumDiv);
-  });
+  albums.forEach(album => albumList.appendChild(createAlbumCard(album, album.title)));
 }
 
 function displayRandomAlbums() {
@@ -159,29 +150,8 @@ function displayRandomAlbums() {
   randomContainer.innerHTML = "";
 
   selected.forEach(album => {
-    const albumDiv = document.createElement("div");
-    albumDiv.className = "album";
-
-    const img = document.createElement("img");
-    img.src = album.cover_image;
-
-    const title = document.createElement("p");
     const artist = album.artists?.[0]?.name || "Unknown";
-    title.innerHTML = `<strong>${cleanArtistName(artist)} – ${album.title}</strong>`;
-    title.style.textAlign = "left";
-
-    const tracklist = document.createElement("ul");
-    tracklist.style.display = "none";
-    tracklist.style.textAlign = "left";
-    tracklist.style.margin = "0.5rem 0 1rem 0";
-
-    albumDiv.appendChild(img);
-    albumDiv.appendChild(title);
-    albumDiv.appendChild(tracklist);
-
-    albumDiv.addEventListener("click", () => toggleTracklist(album, tracklist));
-
-    randomContainer.appendChild(albumDiv);
+    randomContainer.appendChild(createAlbumCard(album, `${cleanArtistName(artist)} – ${album.title}`));
   });
 }
 
