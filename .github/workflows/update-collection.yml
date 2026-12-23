@@ -1,0 +1,40 @@
+name: Update record collection
+
+on:
+  schedule:
+    - cron: "23 10 * * *" # every day, early morning in New Orleans
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: update-collection
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fetch the collection from Discogs
+        env:
+          DISCOGS_TOKEN: ${{ secrets.DISCOGS_TOKEN }}
+        run: node scripts/update-collection.mjs
+      - name: Save changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add data/collection.json
+          if git diff --cached --quiet; then
+            echo "Nothing to save."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update record collection"
+          git pull --rebase
+          git push
+          # Commits made by a workflow may not republish the site on their own
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || echo "::warning::Could not request a site rebuild."
