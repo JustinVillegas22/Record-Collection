@@ -93,6 +93,37 @@ function displayArtists(filter = "") {
   });
 }
 
+async function toggleTracklist(album, tracklist) {
+  if (tracklist.style.display !== "none") {
+    tracklist.style.display = "none";
+    return;
+  }
+
+  try {
+    // Discogs requires the token here too, not just for the collection
+    const res = await fetch(`https://api.discogs.com/releases/${album.id}?token=${token}`);
+    if (!res.ok) throw new Error(`Discogs returned ${res.status}`);
+    const data = await res.json();
+    const tracks = data.tracklist || [];
+
+    tracklist.innerHTML = "";
+    tracks.forEach(track => {
+      const li = document.createElement("li");
+      const position = track.position ? `${track.position} — ` : "";
+      li.textContent = `${position}${track.title}${track.duration ? " (" + track.duration + ")" : ""}`;
+      tracklist.appendChild(li);
+    });
+    if (tracks.length === 0) tracklist.innerHTML = "<li>No track list on Discogs for this release.</li>";
+  } catch (err) {
+    console.error("Track list lookup failed:", err);
+    tracklist.innerHTML = "<li>Couldn't load the track list. Try again in a minute.</li>";
+  }
+
+  tracklist.style.display = "block";
+  const y = tracklist.getBoundingClientRect().top + window.scrollY - window.innerHeight / 2;
+  window.scrollTo({ top: y, behavior: "smooth" });
+}
+
 function showAlbums(artistName, albums) {
   albumList.innerHTML = "";
   const banner = document.createElement("h2");
@@ -116,26 +147,7 @@ function showAlbums(artistName, albums) {
     tracklist.style.margin = "0.5rem 0 1rem 0";
     albumDiv.appendChild(tracklist);
 
-    albumDiv.addEventListener("click", async () => {
-      if (tracklist.style.display === "none") {
-        const res = await fetch(`https://api.discogs.com/releases/${album.id}`);
-        const data = await res.json();
-
-        if (Array.isArray(data.tracklist) && data.tracklist.length > 0) {
-          tracklist.innerHTML = "";
-          data.tracklist.forEach(track => {
-            const li = document.createElement("li");
-            li.textContent = `${track.position} — ${track.title}${track.duration ? " (" + track.duration + ")" : ""}`;
-            tracklist.appendChild(li);
-          });
-          tracklist.style.display = "block";
-          const y = tracklist.getBoundingClientRect().top + window.scrollY - window.innerHeight / 2;
-          window.scrollTo({ top: y, behavior: "smooth" });
-        }
-      } else {
-        tracklist.style.display = "none";
-      }
-    });
+    albumDiv.addEventListener("click", () => toggleTracklist(album, tracklist));
 
     albumList.appendChild(albumDiv);
   });
@@ -167,26 +179,7 @@ function displayRandomAlbums() {
     albumDiv.appendChild(title);
     albumDiv.appendChild(tracklist);
 
-    albumDiv.addEventListener("click", async () => {
-      if (tracklist.style.display === "none") {
-        const res = await fetch(`https://api.discogs.com/releases/${album.id}`);
-        const data = await res.json();
-
-        if (Array.isArray(data.tracklist) && data.tracklist.length > 0) {
-          tracklist.innerHTML = "";
-          data.tracklist.forEach(track => {
-            const li = document.createElement("li");
-            li.textContent = `${track.position} — ${track.title}${track.duration ? " (" + track.duration + ")" : ""}`;
-            tracklist.appendChild(li);
-          });
-          tracklist.style.display = "block";
-          const y = tracklist.getBoundingClientRect().top + window.scrollY - window.innerHeight / 2;
-          window.scrollTo({ top: y, behavior: "smooth" });
-        }
-      } else {
-        tracklist.style.display = "none";
-      }
-    });
+    albumDiv.addEventListener("click", () => toggleTracklist(album, tracklist));
 
     randomContainer.appendChild(albumDiv);
   });
